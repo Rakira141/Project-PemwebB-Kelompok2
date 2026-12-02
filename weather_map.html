@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  >
+  <style>
+    /* __WEATHER_MAP_CSS__ */
+  </style>
+</head>
+<body>
+  <div class="map-shell">
+    <div id="weather-map" aria-label="Peta cuaca interaktif per kecamatan"></div>
+    <aside class="map-legend" aria-label="Legenda peta">
+      <p class="legend-title">Sebaran suhu</p>
+      <p class="legend-caption">Warna marker = suhu saat ini</p>
+      <div class="temperature-gradient"></div>
+      <div class="legend-range">
+        <span id="temperature-min">-- °C</span>
+        <span id="temperature-max">-- °C</span>
+      </div>
+      <div class="legend-divider"></div>
+      <div class="legend-note">
+        <span class="legend-dot"></span>
+        <span>Ukuran titik = kelembapan</span>
+      </div>
+      <div class="legend-note">
+        <span class="legend-dot unsoed"></span>
+        <span>Purwokerto Utara / Unsoed</span>
+      </div>
+    </aside>
+    <div class="map-hint">Klik marker untuk detail · Scroll untuk zoom</div>
+  </div>
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    // __WEATHER_POINTS__
+    // __WEATHER_MAP_JS__
+  </script>
+</body>
+</html>

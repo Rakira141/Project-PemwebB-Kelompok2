@@ -1,0 +1,215 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: #f3f4f6;
+}
+
+.map-shell {
+  position: relative;
+  height: 530px;
+  overflow: hidden;
+  border: 1px solid #2b2c33;
+  border-radius: 17px;
+  background: #17181d;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+}
+
+#weather-map {
+  width: 100%;
+  height: 100%;
+  background: #17181d;
+}
+
+.leaflet-tile-pane {
+  filter: brightness(0.72) invert(1) contrast(0.9) hue-rotate(180deg)
+    saturate(0.45);
+}
+
+.map-legend {
+  position: absolute;
+  z-index: 500;
+  top: 14px;
+  left: 58px;
+  width: 188px;
+  padding: 14px;
+  border: 1px solid #383941;
+  border-radius: 13px;
+  background: rgba(25, 26, 31, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.legend-title {
+  margin: 0 0 3px;
+  color: #f3f4f6;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.legend-caption {
+  margin: 0 0 10px;
+  color: #a4a7b0;
+  font-size: 11px;
+}
+
+.temperature-gradient {
+  height: 9px;
+  border-radius: 99px;
+  background: linear-gradient(
+    90deg,
+    #2563eb 0%,
+    #06b6d4 35%,
+    #f59e0b 68%,
+    #dc2626 100%
+  );
+}
+
+.legend-range {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: #c4c6cc;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.legend-divider {
+  height: 1px;
+  margin: 11px 0;
+  background: #393a41;
+}
+
+.legend-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  color: #c4c6cc;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.legend-dot {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #e8f7fd;
+  border-radius: 50%;
+  background: #33b8e4;
+  box-shadow: 0 0 0 1px #33b8e4;
+}
+
+.legend-dot.unsoed {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #7c3aed;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px #7c3aed;
+}
+
+.map-hint {
+  position: absolute;
+  z-index: 500;
+  right: 12px;
+  bottom: 12px;
+  padding: 7px 10px;
+  border: 1px solid #383941;
+  border-radius: 8px;
+  background: rgba(25, 26, 31, 0.94);
+  color: #d3d5da;
+  font-size: 11px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #1c1d22;
+  color: #f3f4f6;
+}
+
+.leaflet-popup-content-wrapper {
+  border: 1px solid #393a41;
+  border-radius: 12px;
+}
+
+.weather-popup {
+  min-width: 190px;
+  color: #f3f4f6;
+  font-family: inherit;
+}
+
+.weather-popup h3 {
+  margin: 0 0 3px;
+  color: #f7f8fa;
+  font-size: 15px;
+}
+
+.weather-popup .popup-area {
+  margin-bottom: 10px;
+  color: #a4a7b0;
+  font-size: 11px;
+}
+
+.weather-popup .popup-temperature {
+  margin-bottom: 8px;
+  color: #9edff7;
+  font-size: 24px;
+  font-weight: 750;
+}
+
+.weather-popup .popup-detail {
+  padding-top: 5px;
+  border-top: 1px solid #393a41;
+  color: #d1d3d8;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.leaflet-control-zoom a,
+.leaflet-bar a {
+  border-color: #3a3b42 !important;
+  background: #1a1b20 !important;
+  color: #f3f4f6 !important;
+}
+
+.leaflet-control-zoom a:hover,
+.leaflet-bar a:hover {
+  background: #2a2b31 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(18, 19, 23, 0.76) !important;
+  color: #b6b9c1 !important;
+  font-size: 9px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #9edff7 !important;
+}
+
+@media (max-width: 560px) {
+  .map-shell {
+    height: 460px;
+  }
+
+  .map-legend {
+    top: 10px;
+    left: 52px;
+    width: 164px;
+    padding: 11px;
+  }
+
+  .legend-note {
+    font-size: 10px;
+  }
+}

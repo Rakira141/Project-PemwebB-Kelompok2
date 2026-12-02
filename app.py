@@ -1,1160 +1,968 @@
-from pathlib import Path
 from datetime import datetime
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 
 # ==========================================
-# 1. KONFIGURASI HALAMAN & TEMA (60-30-10)
+# 1. KONFIGURASI HALAMAN & WEB APP UI (60-30-10)
 # ==========================================
 st.set_page_config(
-    page_title="Live Weather Banyumas, Purwokerto & Sekitarnya",
-    page_icon="🌦️",
+    page_title="Geoaether Banyumas | Web Dashboard",
+    page_icon="🌿",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
-ASSET_DIR = Path(__file__).resolve().parent
-dashboard_css = (ASSET_DIR / "dashboard.css").read_text(encoding="utf-8")
-st.markdown(f"<style>{dashboard_css}</style>", unsafe_allow_html=True)
+# 60% Latar (#F2F4F7) | 30% Kartu (#FFFFFF) | 10% Aksen Emerald (#163329 & #10B981)
+st.markdown(
+    """
+<style>
+    /* Sembunyikan header & padding bawaan Streamlit agar terasa seperti Web App */
+    header[data-testid="stHeader"] {display: none;}
+    .stApp {
+        background-color: #F2F4F7;
+        color: #1E293B;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .block-container {
+        padding-top: 1.2rem;
+        padding-bottom: 2rem;
+        max-width: 1440px;
+    }
+    /* Top Navbar Web App */
+    .webapp-navbar {
+        background-color: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 18px;
+        padding: 12px 22px;
+        margin-bottom: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .brand-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 1.1rem;
+        color: #163329;
+    }
+    .brand-badge {
+        background-color: #163329;
+        color: #FFFFFF;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.05rem;
+    }
+    .status-pill {
+        background-color: #ECFDF5;
+        color: #065F46;
+        border: 1px solid #A7F3D0;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    /* Bento Card (30%) */
+    .bento-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 20px;
+        padding: 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+    }
+    /* Hero Banner Gelap ala Video Referensi (10% Aksen Utama) */
+    .hero-banner {
+        background: linear-gradient(135deg, #163329 0%, #214B3C 100%);
+        color: #FFFFFF;
+        border-radius: 20px;
+        padding: 24px 26px;
+        margin-bottom: 14px;
+        position: relative;
+        overflow: hidden;
+    }
+    .hero-title {
+        font-size: 1.55rem;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-bottom: 8px;
+    }
+    .hero-sub {
+        font-size: 0.85rem;
+        color: #D1FAE5;
+        margin-bottom: 16px;
+        max-width: 85%;
+    }
+    .hero-chip {
+        display: inline-block;
+        background-color: rgba(255, 255, 255, 0.14);
+        color: #FFFFFF;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+    /* KPI Stat Card */
+    .kpi-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #64748B;
+        margin-bottom: 6px;
+    }
+    .kpi-big {
+        font-size: 2.05rem;
+        font-weight: 800;
+        color: #0F172A;
+        line-height: 1.1;
+    }
+    .kpi-delta {
+        display: inline-block;
+        margin-top: 8px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #059669;
+        background-color: #ECFDF5;
+        padding: 3px 9px;
+        border-radius: 999px;
+    }
+    /* Station Catalog Card (Halaman Katalog) */
+    .station-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 18px;
+        padding: 16px;
+        margin-bottom: 12px;
+        transition: all 0.2s ease;
+    }
+    .station-tag {
+        background-color: #F1F5F9;
+        color: #475569;
+        font-size: 0.70rem;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 6px;
+    }
+    /* Styling Radio Button Navigasi agar terlihat seperti Menu Tab Web */
+    div[data-testid="stRadio"] > div {
+        background-color: #FFFFFF;
+        padding: 6px 12px;
+        border-radius: 14px;
+        border: 1px solid #E5E7EB;
+        gap: 12px;
+    }
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 
 # ==========================================
-# 2. MASTER DATA WILAYAH (FOKUS KAB. BANYUMAS + KABUPATEN SEKITAR)
+# 2. MASTER DATA WILAYAH (27 KEC. BANYUMAS + SEKITAR)
 # ==========================================
 DAFTAR_WILAYAH = [
-    # --- FOKUS UTAMA: KOTA PURWOKERTO (4 KECAMATAN LENGKAP DI KAB. BANYUMAS) ---
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Purwokerto Utara (Fokus Kampus Unsoed)",
+        "klaster": "Purwokerto & Kampus",
         "kecamatan": "Purwokerto Utara",
-        "kelurahan_utama": (
-            "Grendeng, Karangwangkal (Unsoed), Sumampir, Bancarkembar,"
-            " Pabuwaran, Bobosan"
-        ),
+        "kelurahan": "Grendeng, Karangwangkal, Sumampir (Unsoed)",
         "lat": -7.4045,
         "lon": 109.2470,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kota Purwokerto (Pusat Kota)",
+        "klaster": "Purwokerto & Kampus",
         "kecamatan": "Purwokerto Timur",
-        "kelurahan_utama": (
-            "Kranji, Sokanegara, Arcawinangun, Mersi, Purwokerto Lor & Wetan"
-        ),
+        "kelurahan": "Kranji, Sokanegara, Arcawinangun, Mersi",
         "lat": -7.4243,
         "lon": 109.2478,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kota Purwokerto (Pusat Kota)",
+        "klaster": "Purwokerto & Kampus",
         "kecamatan": "Purwokerto Selatan",
-        "kelurahan_utama": (
-            "Berkoh, Teluk, Karangklesem, Tanjung, Karangpucung"
-        ),
+        "kelurahan": "Berkoh, Teluk, Karangklesem, Tanjung",
         "lat": -7.4422,
         "lon": 109.2345,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kota Purwokerto (Pusat Kota)",
+        "klaster": "Purwokerto & Kampus",
         "kecamatan": "Purwokerto Barat",
-        "kelurahan_utama": (
-            "Kober, Kedungwuluh (Stasiun), Rejasari, Bantarsoka, Pasir Kidul"
-        ),
+        "kelurahan": "Kober, Kedungwuluh, Rejasari, Bantarsoka",
         "lat": -7.4231,
         "lon": 109.2165,
     },
-    # --- 23 KECAMATAN LAIN DI KABUPATEN BANYUMAS (TOTAL 27 KECAMATAN LENGKAP) ---
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Utara / Lereng Slamet)",
+        "klaster": "Lereng Slamet (Utara)",
         "kecamatan": "Baturraden",
-        "kelurahan_utama": "Ketenger, Kemutug Lor/Kidul, Karangmangu, Rempoah",
+        "kelurahan": "Ketenger, Kemutug, Karangmangu",
         "lat": -7.3142,
         "lon": 109.2289,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Utara / Lereng Slamet)",
+        "klaster": "Lereng Slamet (Utara)",
         "kecamatan": "Kedungbanteng",
-        "kelurahan_utama": "Kedungbanteng, Beji, Karangsalam, Melung",
+        "kelurahan": "Kedungbanteng, Beji, Melung",
         "lat": -7.3814,
         "lon": 109.2012,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Utara / Lereng Slamet)",
+        "klaster": "Lereng Slamet (Utara)",
         "kecamatan": "Sumbang",
-        "kelurahan_utama": "Sumbang, Tambaksogra, Limpakuwus, Banteran",
+        "kelurahan": "Sumbang, Tambaksogra, Limpakuwus",
         "lat": -7.3728,
         "lon": 109.2742,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Utara / Lereng Slamet)",
+        "klaster": "Lereng Slamet (Utara)",
         "kecamatan": "Karanglewas",
-        "kelurahan_utama": (
-            "Karanglewas Kidul, Pasir Kulon, Tamansari, Sunyalangu"
-        ),
+        "kelurahan": "Karanglewas Kidul, Pasir Kulon, Tamansari",
         "lat": -7.4167,
         "lon": 109.1853,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Utara / Lereng Slamet)",
+        "klaster": "Lereng Slamet (Utara)",
         "kecamatan": "Cilongok",
-        "kelurahan_utama": "Pernasidi, Cikidang, Panembangan, Cipete",
+        "kelurahan": "Pernasidi, Cikidang, Panembangan",
         "lat": -7.4036,
         "lon": 109.1389,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Timur)",
+        "klaster": "Banyumas Timur",
         "kecamatan": "Sokaraja",
-        "kelurahan_utama": "Sokaraja Tengah, Kulon, Wetan, Wiradadi",
+        "kelurahan": "Sokaraja Tengah, Kulon, Wetan",
         "lat": -7.4569,
         "lon": 109.2931,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Timur)",
+        "klaster": "Banyumas Timur",
         "kecamatan": "Kembaran",
-        "kelurahan_utama": "Dukuhwaluh (UMP), Ledug, Tambaksari, Larangan",
+        "kelurahan": "Dukuhwaluh (UMP), Ledug, Tambaksari",
         "lat": -7.4189,
         "lon": 109.2914,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Timur)",
+        "klaster": "Banyumas Timur",
         "kecamatan": "Kalibagor",
-        "kelurahan_utama": "Kalibagor, Pajerukan, Wlahar Wetan, Pekaja",
+        "kelurahan": "Kalibagor, Pajerukan, Wlahar Wetan",
         "lat": -7.4783,
         "lon": 109.3019,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Timur)",
+        "klaster": "Banyumas Timur",
         "kecamatan": "Somagede",
-        "kelurahan_utama": "Somagede, Sokawera, Klinting, Piasa Kulon",
+        "kelurahan": "Somagede, Sokawera, Klinting",
         "lat": -7.5186,
         "lon": 109.3414,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Ajibarang",
-        "kelurahan_utama": "Ajibarang Wetan, Kulon, Pancasan, Lesmana",
+        "kelurahan": "Ajibarang Wetan, Kulon, Pancasan",
         "lat": -7.4125,
         "lon": 109.0764,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Pekuncen",
-        "kelurahan_utama": "Banjaranyar, Cikawung, Kranggan, Ajibarang-Tegal",
+        "kelurahan": "Banjaranyar, Cikawung, Kranggan",
         "lat": -7.3589,
         "lon": 109.0642,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Gumelar",
-        "kelurahan_utama": "Gumelar, Cihonje, Paningkaban, Samudra",
+        "kelurahan": "Gumelar, Cihonje, Paningkaban",
         "lat": -7.3764,
         "lon": 108.9958,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Wangon",
-        "kelurahan_utama": "Wangon, Klapagading, Banteran, Jambu",
+        "kelurahan": "Wangon, Klapagading, Banteran",
         "lat": -7.5153,
         "lon": 109.0542,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Lumbir",
-        "kelurahan_utama": "Lumbir, Dermaji, Cingebul, Cirahab",
+        "kelurahan": "Lumbir, Dermaji, Cingebul",
         "lat": -7.4561,
         "lon": 108.9631,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat)",
+        "klaster": "Banyumas Barat",
         "kecamatan": "Purwojati",
-        "kelurahan_utama": "Purwojati, Karangmangu, Kaliputih, Gerduren",
+        "kelurahan": "Purwojati, Karangmangu, Kaliputih",
         "lat": -7.4686,
         "lon": 109.1189,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Barat Daya)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Jatilawang",
-        "kelurahan_utama": "Tunjung, Margasana, Tinggarjaya, Kedungwringin",
+        "kelurahan": "Tunjung, Margasana, Tinggarjaya",
         "lat": -7.5358,
         "lon": 109.1181,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Patikraja",
-        "kelurahan_utama": "Notog, Patikraja, Kedungrandu, Pegalongan",
+        "kelurahan": "Notog, Patikraja, Kedungrandu",
         "lat": -7.4792,
         "lon": 109.2186,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Rawalo",
-        "kelurahan_utama": "Rawalo, Tambaknegara, Menganti, Banjarparakan",
+        "kelurahan": "Rawalo, Tambaknegara, Menganti",
         "lat": -7.5364,
         "lon": 109.1825,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Kebasen",
-        "kelurahan_utama": "Gambarsari, Mandirancan, Tumiyang, Kaliwedi",
+        "kelurahan": "Gambarsari, Mandirancan, Tumiyang",
         "lat": -7.5394,
         "lon": 109.2267,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Banyumas",
-        "kelurahan_utama": (
-            "Sudagaran, Kejawar, Kedunguter (Kota Lama Banyumas)"
-        ),
+        "kelurahan": "Sudagaran, Kejawar, Kedunguter",
         "lat": -7.5150,
         "lon": 109.2942,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Kemranjen",
-        "kelurahan_utama": "Kecila, Sibalung, Sirau, Alasmalang",
+        "kelurahan": "Kecila, Sibalung, Sirau",
         "lat": -7.5681,
         "lon": 109.2983,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Sumpiuh",
-        "kelurahan_utama": "Kebokura, Kradenan, Sumpiuh, Kemiri",
+        "kelurahan": "Kebokura, Kradenan, Sumpiuh",
         "lat": -7.6114,
         "lon": 109.3622,
     },
     {
         "kabupaten": "Kabupaten Banyumas",
-        "wilayah": "Kab. Banyumas (Selatan)",
+        "klaster": "Banyumas Selatan",
         "kecamatan": "Tambak",
-        "kelurahan_utama": "Kamulyan, Pesantren, Gumelar Lor, Gebangsari",
+        "kelurahan": "Kamulyan, Pesantren, Gumelar Lor",
         "lat": -7.6169,
         "lon": 109.4153,
     },
-    # --- KABUPATEN SEKITAR (CILACAP, TEGAL, BREBES, PURBALINGGA, BANJARNEGARA, KEBUMEN) ---
     {
         "kabupaten": "Kabupaten Cilacap",
-        "wilayah": "Kabupaten Sekitar (Pesisir Selatan)",
-        "kecamatan": "Cilacap Tengah & Kota",
-        "kelurahan_utama": "Sidakaya, Donan, Gunungsimping, Teluk Penyu",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Cilacap Kota",
+        "kelurahan": "Sidakaya, Donan, Teluk Penyu",
         "lat": -7.7269,
         "lon": 109.0094,
     },
     {
         "kabupaten": "Kabupaten Cilacap",
-        "wilayah": "Kabupaten Sekitar (Pesisir Selatan)",
-        "kecamatan": "Kroya & Sampang",
-        "kelurahan_utama": "Kroya, Bajing, Karangturi, Sampang",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Kroya",
+        "kelurahan": "Kroya, Bajing, Sampang",
         "lat": -7.6286,
         "lon": 109.2458,
     },
     {
         "kabupaten": "Kabupaten Tegal",
-        "wilayah": "Kabupaten Sekitar (Pantura & Slawi)",
-        "kecamatan": "Slawi (Ibu Kota Kab. Tegal)",
-        "kelurahan_utama": "Pakembaran, Procot, Kudaile, Slawi Kulon",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Slawi",
+        "kelurahan": "Pakembaran, Procot, Kudaile",
         "lat": -6.9822,
         "lon": 109.1364,
     },
     {
         "kabupaten": "Kota Tegal",
-        "wilayah": "Kabupaten Sekitar (Pantura & Slawi)",
-        "kecamatan": "Tegal Barat & Timur",
-        "kelurahan_utama": "Kejambon, Panggung, Tegalsari, Mintaragen",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Tegal Barat",
+        "kelurahan": "Kejambon, Panggung, Tegalsari",
         "lat": -6.8694,
         "lon": 109.1402,
     },
     {
         "kabupaten": "Kabupaten Brebes",
-        "wilayah": "Kabupaten Sekitar (Pantura & Bumiayu)",
-        "kecamatan": "Bumiayu (Brebes Selatan)",
-        "kelurahan_utama": "Bumiayu, Dukuhturi, Kalierang, Jatisawit",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Bumiayu",
+        "kelurahan": "Bumiayu, Dukuhturi, Kalierang",
         "lat": -7.2564,
         "lon": 109.0067,
     },
     {
         "kabupaten": "Kabupaten Purbalingga",
-        "wilayah": "Kabupaten Sekitar (Banyumas Raya)",
+        "klaster": "Kabupaten Tetangga",
         "kecamatan": "Purbalingga Kota",
-        "kelurahan_utama": "Purbalingga Lor, Kidul, Kalimanah, Bojongsari",
+        "kelurahan": "Purbalingga Lor, Kidul, Kalimanah",
         "lat": -7.3881,
         "lon": 109.3639,
     },
     {
         "kabupaten": "Kabupaten Banjarnegara",
-        "wilayah": "Kabupaten Sekitar (Banyumas Raya)",
+        "klaster": "Kabupaten Tetangga",
         "kecamatan": "Banjarnegara Kota",
-        "kelurahan_utama": "Krandegan, Kutabanjarnegara, Semampir",
+        "kelurahan": "Krandegan, Kutabanjarnegara",
         "lat": -7.3961,
         "lon": 109.6964,
     },
     {
         "kabupaten": "Kabupaten Kebumen",
-        "wilayah": "Kabupaten Sekitar (Banyumas Raya)",
-        "kecamatan": "Gombong & Kebumen",
-        "kelurahan_utama": "Gombong, Wonokriyo, Sempor, Karanganyar",
+        "klaster": "Kabupaten Tetangga",
+        "kecamatan": "Gombong",
+        "kelurahan": "Gombong, Wonokriyo, Sempor",
         "lat": -7.6069,
         "lon": 109.5142,
     },
 ]
 
 
+# ==========================================
+# 3. FUNGSI PENARIK DATA REAL-TIME & CACHING
+# ==========================================
 @st.cache_data(
-    ttl=1800,
-    show_spinner=(
-        "Mengambil data cuaca real-time Banyumas, Purwokerto & Sekitarnya..."
-    ),
+    ttl=1800, show_spinner="Menghubungkan stasiun cuaca Banyumas Raya..."
 )
-def get_live_weather_data():
-    url = "https://api.open-meteo.com/v1/forecast"
+def fetch_realtime_weather():
+  url = "https://api.open-meteo.com/v1/forecast"
+  lats = ",".join(str(x["lat"]) for x in DAFTAR_WILAYAH)
+  lons = ",".join(str(x["lon"]) for x in DAFTAR_WILAYAH)
 
-    lats = ",".join(str(item["lat"]) for item in DAFTAR_WILAYAH)
-    lons = ",".join(str(item["lon"]) for item in DAFTAR_WILAYAH)
+  params = {
+      "latitude": lats,
+      "longitude": lons,
+      "current": [
+          "temperature_2m",
+          "relative_humidity_2m",
+          "precipitation",
+          "wind_speed_10m",
+          "wind_gusts_10m",
+          "surface_pressure",
+      ],
+      "hourly": [
+          "temperature_2m",
+          "relative_humidity_2m",
+          "precipitation",
+      ],
+      "daily": [
+          "temperature_2m_max",
+          "temperature_2m_min",
+          "precipitation_sum",
+      ],
+      "timezone": "Asia/Jakarta",
+      "past_days": 2,
+      "forecast_days": 7,
+  }
 
-    params = {
-        "latitude": lats,
-        "longitude": lons,
-        "current": [
-            "temperature_2m",
-            "relative_humidity_2m",
-            "precipitation",
-            "wind_speed_10m",
-        ],
-        "hourly": [
-            "temperature_2m",
-            "relative_humidity_2m",
-            "precipitation",
-            "wind_speed_10m",
-        ],
-        "timezone": "Asia/Jakarta",
-        "past_days": 7,
-        "forecast_days": 7,
-    }
+  res = requests.get(url, params=params, timeout=30)
+  res.raise_for_status()
+  responses = res.json()
 
-    res = requests.get(url, params=params, timeout=30)
-    res.raise_for_status()
-    responses = res.json()
+  curr_rows, hour_rows, daily_rows = [], [], []
+  for lok, data in zip(DAFTAR_WILAYAH, responses):
+    c = data["current"]
+    hujan = c["precipitation"]
+    suhu = c["temperature_2m"]
+    if hujan >= 4.0:
+      kondisi, ikon = "Hujan Lebat", "⛈️"
+    elif hujan >= 0.3:
+      kondisi, ikon = "Hujan Ringan", "🌦️"
+    elif c["relative_humidity_2m"] >= 85:
+      kondisi, ikon = "Berawan Lembap", "☁️"
+    elif suhu >= 31.0:
+      kondisi, ikon = "Cerah Terik", "☀️"
+    else:
+      kondisi, ikon = "Cerah Berawan", "⛅"
 
-    semua_current = []
-    semua_hourly = []
+    curr_rows.append({
+        "kabupaten": lok["kabupaten"],
+        "klaster": lok["klaster"],
+        "kecamatan": lok["kecamatan"],
+        "kelurahan": lok["kelurahan"],
+        "lat": lok["lat"],
+        "lon": lok["lon"],
+        "suhu": suhu,
+        "kelembapan": c["relative_humidity_2m"],
+        "hujan": hujan,
+        "angin": c["wind_speed_10m"],
+        "gust": c["wind_gusts_10m"],
+        "tekanan": c["surface_pressure"],
+        "kondisi": kondisi,
+        "ikon": ikon,
+    })
 
-    for lokasi, data in zip(DAFTAR_WILAYAH, responses):
-        curr = data["current"]
-        semua_current.append({
-            "kabupaten": lokasi["kabupaten"],
-            "wilayah": lokasi["wilayah"],
-            "kecamatan": lokasi["kecamatan"],
-            "kelurahan_utama": lokasi["kelurahan_utama"],
-            "latitude": lokasi["lat"],
-            "longitude": lokasi["lon"],
-            "waktu_update": curr["time"],
-            "suhu_sekarang": curr["temperature_2m"],
-            "kelembapan_sekarang": curr["relative_humidity_2m"],
-            "hujan_sekarang": curr["precipitation"],
-            "angin_sekarang": curr["wind_speed_10m"],
+    h = data["hourly"]
+    hour_rows.append(
+        pd.DataFrame({
+            "waktu": h["time"],
+            "kabupaten": lok["kabupaten"],
+            "kecamatan": lok["kecamatan"],
+            "suhu_c": h["temperature_2m"],
+            "kelembapan": h["relative_humidity_2m"],
+            "hujan_mm": h["precipitation"],
         })
+    )
 
-        hourly = data["hourly"]
-        df_temp = pd.DataFrame({
-            "waktu": hourly["time"],
-            "kabupaten": lokasi["kabupaten"],
-            "wilayah": lokasi["wilayah"],
-            "kecamatan": lokasi["kecamatan"],
-            "kelurahan_utama": lokasi["kelurahan_utama"],
-            "latitude": lokasi["lat"],
-            "longitude": lokasi["lon"],
-            "suhu_c": hourly["temperature_2m"],
-            "kelembapan_persen": hourly["relative_humidity_2m"],
-            "curah_hujan_mm": hourly["precipitation"],
-            "kecepatan_angin_kmh": hourly["wind_speed_10m"],
+    d = data["daily"]
+    daily_rows.append(
+        pd.DataFrame({
+            "tanggal": d["time"],
+            "kecamatan": lok["kecamatan"],
+            "suhu_max": d["temperature_2m_max"],
+            "suhu_min": d["temperature_2m_min"],
+            "hujan_total": d["precipitation_sum"],
         })
-        semua_hourly.append(df_temp)
-
-    df_current = pd.DataFrame(semua_current)
-    kolom_cuaca_saat_ini = [
-        "waktu_update",
-        "suhu_sekarang",
-        "kelembapan_sekarang",
-        "hujan_sekarang",
-        "angin_sekarang",
-    ]
-    baris_saat_ini_tidak_lengkap = df_current[
-        kolom_cuaca_saat_ini
-    ].isna().any(axis=1)
-    jumlah_baris_saat_ini_dihapus = int(baris_saat_ini_tidak_lengkap.sum())
-    df_current = df_current.dropna(
-        subset=kolom_cuaca_saat_ini
-    ).copy()
-    if df_current.empty:
-        raise ValueError(
-            "API tidak mengembalikan data cuaca saat ini yang lengkap."
-        )
-
-    df_hourly = pd.concat(semua_hourly, ignore_index=True)
-    df_hourly["waktu"] = pd.to_datetime(df_hourly["waktu"])
-    kolom_cuaca_per_jam = [
-        "waktu",
-        "suhu_c",
-        "kelembapan_persen",
-        "curah_hujan_mm",
-        "kecepatan_angin_kmh",
-    ]
-    baris_per_jam_tidak_lengkap = df_hourly[
-        kolom_cuaca_per_jam
-    ].isna().any(axis=1)
-    jumlah_baris_per_jam_dihapus = int(baris_per_jam_tidak_lengkap.sum())
-    df_hourly = df_hourly.dropna(
-        subset=kolom_cuaca_per_jam
-    ).copy()
-    if df_hourly.empty:
-        raise ValueError(
-            "API tidak mengembalikan data prakiraan per jam yang lengkap."
-        )
-
-    waktu_sekarang = (
-        pd.Timestamp.now(tz="Asia/Jakarta").tz_localize(None).floor("h")
-    )
-    df_hourly["jenis_data"] = df_hourly["waktu"].apply(
-        lambda x: "Historis (7 Hari Lalu)"
-        if x <= waktu_sekarang
-        else "Prediksi (7 Hari Depan)"
     )
 
-    waktu_tarik = datetime.now().strftime("%d %b %Y, %H:%M WIB")
+  df_curr = pd.DataFrame(curr_rows)
+  df_hour = pd.concat(hour_rows, ignore_index=True)
+  df_hour["waktu"] = pd.to_datetime(df_hour["waktu"])
+  df_hour.dropna(inplace=True)
 
-    return (
-        df_current,
-        df_hourly,
-        waktu_tarik,
-        jumlah_baris_saat_ini_dihapus,
-        jumlah_baris_per_jam_dihapus,
-    )
+  df_daily = pd.concat(daily_rows, ignore_index=True)
+  df_daily["tanggal"] = pd.to_datetime(df_daily["tanggal"])
+
+  sync_str = datetime.now().strftime("%d %b %Y • %H:%M WIB")
+  return df_curr, df_hour, df_daily, sync_str
 
 
 try:
-    (
-        df_current,
-        df_hourly,
-        waktu_tarik,
-        jumlah_baris_saat_ini_dihapus,
-        jumlah_baris_per_jam_dihapus,
-    ) = get_live_weather_data()
+  df_curr, df_hour, df_daily, sync_str = fetch_realtime_weather()
 except Exception as e:
-    st.error(
-        "Gagal mengambil atau memproses data cuaca dari Open-Meteo. "
-        f"Periksa koneksi dan respons API. Detail: {e}"
-    )
-    st.stop()
+  st.error(f"❌ Gagal memuat data API Open-Meteo: {e}")
+  st.stop()
 
-if jumlah_baris_saat_ini_dihapus or jumlah_baris_per_jam_dihapus:
-    st.warning(
-        "Data API yang tidak lengkap telah dikeluarkan dari analisis: "
-        f"{jumlah_baris_saat_ini_dihapus} baris kondisi saat ini dan "
-        f"{jumlah_baris_per_jam_dihapus} baris data per jam."
-    )
+now_wib = pd.Timestamp.now(tz="Asia/Jakarta").tz_localize(None).floor("h")
 
 # ==========================================
-# 3. SIDEBAR FILTER INTERAKTIF BERJENJANG
-# ==========================================
-with st.sidebar:
-    st.title("🌦️ Live Weather Monitor")
-    st.caption("Cakupan awal: Kabupaten Banyumas")
-
-    if st.button("🔄 Perbarui Data Live Sekarang", use_container_width=True):
-        st.cache_data.clear()
-        st.rerun()
-
-    st.success(f"🟢 **Live Sync:** {waktu_tarik}")
-    st.divider()
-
-    # Filter 1: Rentang Waktu
-    pilihan_jenis = st.radio(
-        "Rentang Waktu Grafik:",
-        options=[
-            "Semua (14 Hari)",
-            "Historis (7 Hari Lalu)",
-            "Prediksi (7 Hari Depan)",
-        ],
-        index=0,
-    )
-
-    # Filter 2: Kabupaten (Default langsung fokus ke Kabupaten Banyumas)
-    daftar_kabupaten = [
-        "Kabupaten Banyumas",
-        "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)",
-    ] + sorted([
-        k for k in df_current["kabupaten"].unique() if k != "Kabupaten Banyumas"
-    ])
-    pilihan_kabupaten = st.selectbox(
-        "Pilih Kabupaten / Kota:",
-        options=daftar_kabupaten,
-        index=0,
-    )
-
-    if pilihan_kabupaten == "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)":
-        df_sub_kab = df_current
-    else:
-        df_sub_kab = df_current[df_current["kabupaten"] == pilihan_kabupaten]
-
-    # Filter 3: Klaster Wilayah / Zonasi
-    daftar_wilayah = ["Semua Klaster"] + sorted(
-        df_sub_kab["wilayah"].unique().tolist()
-    )
-    pilihan_wilayah = st.selectbox("Klaster Wilayah:", options=daftar_wilayah)
-
-    if pilihan_wilayah == "Semua Klaster":
-        opsi_kecamatan = sorted(df_sub_kab["kecamatan"].unique().tolist())
-    else:
-        opsi_kecamatan = sorted(
-            df_sub_kab[df_sub_kab["wilayah"] == pilihan_wilayah]["kecamatan"]
-            .unique()
-            .tolist()
-        )
-
-    # Filter 4: Kecamatan
-    pilihan_kecamatan = st.multiselect(
-        f"Pilih Kecamatan ({len(opsi_kecamatan)} tersedia):",
-        options=opsi_kecamatan,
-        default=opsi_kecamatan,
-    )
-
-    st.divider()
-    st.info(
-        "**Hierarki Wilayah:**\n"
-        "- **Purwokerto Utara** (Grendeng/Unsoed) adalah kecamatan di bawah"
-        " **Kabupaten Banyumas**.\n"
-        "- Tersedia **27 Kecamatan lengkap** di Banyumas + **Cilacap, Tegal,"
-        " Brebes, Purbalingga, Banjarnegara, Kebumen**."
-    )
-
-# Terapkan filter
-df_curr_filtered = df_current.copy()
-df_hour_filtered = df_hourly.copy()
-
-if pilihan_kabupaten != "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)":
-    df_curr_filtered = df_curr_filtered[
-        df_curr_filtered["kabupaten"] == pilihan_kabupaten
-    ]
-    df_hour_filtered = df_hour_filtered[
-        df_hour_filtered["kabupaten"] == pilihan_kabupaten
-    ]
-
-if pilihan_wilayah != "Semua Klaster":
-    df_curr_filtered = df_curr_filtered[
-        df_curr_filtered["wilayah"] == pilihan_wilayah
-    ]
-    df_hour_filtered = df_hour_filtered[
-        df_hour_filtered["wilayah"] == pilihan_wilayah
-    ]
-
-if pilihan_kecamatan:
-    df_curr_filtered = df_curr_filtered[
-        df_curr_filtered["kecamatan"].isin(pilihan_kecamatan)
-    ]
-    df_hour_filtered = df_hour_filtered[
-        df_hour_filtered["kecamatan"].isin(pilihan_kecamatan)
-    ]
-else:
-    st.warning("Silakan pilih minimal satu kecamatan pada filter di sidebar.")
-    st.stop()
-
-df_forecast = df_hour_filtered[
-    df_hour_filtered["jenis_data"] == "Prediksi (7 Hari Depan)"
-].copy()
-
-if pilihan_jenis != "Semua (14 Hari)":
-    df_hour_filtered = df_hour_filtered[
-        df_hour_filtered["jenis_data"] == pilihan_jenis
-    ]
-
-# ==========================================
-# 4. RINGKASAN CUACA SAAT INI
+# 4. TOP NAVIGATION BAR (WEB PAGE HEADER)
 # ==========================================
 st.markdown(
-    '<div class="weather-eyebrow">Pemantauan cuaca • Banyumas Raya</div>'
-    '<h1 class="weather-heading">Cuaca Banyumas &amp; Sekitarnya</h1>'
-    '<div class="weather-description">'
-    "Kondisi terkini dan prakiraan cuaca untuk wilayah pilihanmu."
+    f'<div class="webapp-navbar">'
+    '<div class="brand-logo"><span class="brand-badge">🌿</span>'
+    "<span>Geoaether Banyumas</span></div>"
+    f'<div class="status-pill">● Live Open-Meteo API • {sync_str}</div>'
     "</div>",
     unsafe_allow_html=True,
 )
-st.caption(
-    f"Area aktif: **{pilihan_kabupaten}** · **{pilihan_wilayah}** · "
-    f"{len(pilihan_kecamatan)} kecamatan · Diperbarui {waktu_tarik}"
+
+# MENU HALAMAN (MULTI-PAGE VIEW SWITCHER ALA VIDEO REFERENSI)
+nav_col1, nav_col2 = st.columns([3.2, 0.8])
+with nav_col1:
+  halaman_aktif = st.radio(
+      "Navigasi Halaman",
+      [
+          "📊 Dashboard Overview",
+          "🎯 Seleksi & Analisis Wilayah",
+          "🗂️ Katalog Stasiun & Data",
+      ],
+      horizontal=True,
+      label_visibility="collapsed",
+  )
+with nav_col2:
+  if st.button("🔄 Refresh API", width="stretch"):
+    st.cache_data.clear()
+    st.rerun()
+
+# ==========================================
+# 5. PANEL FILTER INTERAKTIF TERPADU (SELECTION BAR)
+# ==========================================
+with st.container():
+  f1, f2, f3 = st.columns([1.2, 1.2, 1.3], gap="small")
+  with f1:
+    opsi_kab = ["Kabupaten Banyumas", "Semua Wilayah (35 Titik)"] + sorted([
+        k for k in df_curr["kabupaten"].unique() if k != "Kabupaten Banyumas"
+    ])
+    pilih_kab = st.selectbox("1️⃣ Pilih Kabupaten / Kota", opsi_kab, index=0)
+
+  if pilih_kab == "Semua Wilayah (35 Titik)":
+    df_scope = df_curr
+  else:
+    df_scope = df_curr[df_curr["kabupaten"] == pilih_kab]
+
+  with f2:
+    opsi_klaster = ["Semua Klaster"] + sorted(
+        df_scope["klaster"].unique().tolist()
+    )
+    pilih_klaster = st.selectbox(
+        "2️⃣ Filter Klaster Mikroklimat", opsi_klaster, index=0
+    )
+
+  if pilih_klaster != "Semua Klaster":
+    df_scope = df_scope[df_scope["klaster"] == pilih_klaster]
+
+  with f3:
+    opsi_kec = sorted(df_scope["kecamatan"].unique().tolist())
+    default_idx = (
+        opsi_kec.index("Purwokerto Utara")
+        if "Purwokerto Utara" in opsi_kec
+        else 0
+    )
+    pilih_kec = st.selectbox(
+        "3️⃣ Fokus Kecamatan Utama", opsi_kec, index=default_idx
+    )
+
+row_fokus = df_curr[df_curr["kecamatan"] == pilih_kec].iloc[0]
+df_hour_fokus = df_hour[df_hour["kecamatan"] == pilih_kec].sort_values("waktu")
+df_daily_fokus = df_daily[df_daily["kecamatan"] == pilih_kec].sort_values(
+    "tanggal"
 )
 
-suhu_now = df_curr_filtered["suhu_sekarang"].mean()
-suhu_min_now = df_curr_filtered["suhu_sekarang"].min()
-suhu_max_now = df_curr_filtered["suhu_sekarang"].max()
-hujan_now = df_curr_filtered["hujan_sekarang"].mean()
-kec_hujan = int((df_curr_filtered["hujan_sekarang"] > 0).sum())
-lembap_now = df_curr_filtered["kelembapan_sekarang"].mean()
-angin_now = df_curr_filtered["angin_sekarang"].mean()
-angin_max_now = df_curr_filtered["angin_sekarang"].max()
-lokasi_aktif = (
-    pilihan_kecamatan[0]
-    if len(pilihan_kecamatan) == 1
-    else f"{len(pilihan_kecamatan)} kecamatan terpilih"
-)
+# ==============================================================================
+# HALAMAN 1: DASHBOARD OVERVIEW (BENTO GRID ALA VIDEO MENIT 00:02)
+# ==============================================================================
+if halaman_aktif == "📊 Dashboard Overview":
+  col_left, col_right = st.columns([1.9, 1.1], gap="medium")
 
-st.markdown(
-    '<div class="weather-section-label">Kondisi saat ini</div>',
-    unsafe_allow_html=True,
-)
-col_weather, col_highlights = st.columns([1.05, 1.65], gap="medium")
-
-with col_weather:
+  # --- KOLOM KIRI: HERO BANNER + 3 KPI + STEPPED TREND ---
+  with col_left:
+    # Hero Banner Gelap (10% Aksen Utama)
     st.markdown(
-        '<div class="weather-hero">'
-        '<div class="weather-hero-top">'
-        '<span class="weather-hero-label">CUACA SEKARANG</span>'
-        '<span class="weather-live-pill">● LIVE</span>'
-        "</div>"
-        f'<div class="weather-hero-location">{lokasi_aktif}</div>'
-        f'<div class="weather-hero-temperature">{suhu_now:.1f}'
-        '<span>°C</span></div>'
-        '<div class="weather-hero-description">'
-        f"Rata-rata suhu · {suhu_min_now:.1f}° – {suhu_max_now:.1f}°"
-        "</div>"
-        '<div class="weather-hero-footer">'
-        f'<span>🌧️ Hujan {hujan_now:.1f} mm</span>'
-        f"<span>{waktu_tarik}</span>"
-        "</div>"
+        '<div class="hero-banner">'
+        '<div class="hero-title">Cuaca lebih terukur, keputusan lebih'
+        " tepat.</div>"
+        '<div class="hero-sub">Pemantauan mikroklimat real-time 27 kecamatan'
+        " Kabupaten Banyumas, kawasan kampus Unsoed Purwokerto Utara, dan"
+        " wilayah penyangga sekitarnya.</div>"
+        f'<span class="hero-chip">📍 Fokus: Kec. {pilih_kec} •'
+        f" {row_fokus['kabupaten']}</span>"
         "</div>",
         unsafe_allow_html=True,
     )
 
-with col_highlights:
+    # Baris 3 Kartu KPI Utama (Syarat Wajib UAS: Minimal 3 KPI)
+    k1, k2, k3 = st.columns(3, gap="small")
+    rata_suhu_scope = df_scope["suhu"].mean()
+    selisih_suhu = row_fokus["suhu"] - rata_suhu_scope
+    tanda_s = "+" if selisih_suhu >= 0 else ""
+
+    with k1:
+      st.markdown(
+          '<div class="bento-card">'
+          f'<div class="kpi-label">🌡️ SUHU AKTUAL ({pilih_kec.upper()})</div>'
+          f'<div class="kpi-big">{row_fokus["suhu"]:.1f}°C</div>'
+          f'<div class="kpi-delta">{tanda_s}{selisih_suhu:.1f}°C vs rata-rata'
+          " wilayah</div>"
+          "</div>",
+          unsafe_allow_html=True,
+      )
+    with k2:
+      st.markdown(
+          '<div class="bento-card">'
+          '<div class="kpi-label">💧 KELEMBAPAN UDARA</div>'
+          f'<div class="kpi-big">{row_fokus["kelembapan"]:.0f}%</div>'
+          f'<div class="kpi-delta">Tekanan {row_fokus["tekanan"]:.0f} hPa</div>'
+          "</div>",
+          unsafe_allow_html=True,
+      )
+    with k3:
+      st.markdown(
+          '<div class="bento-card">'
+          '<div class="kpi-label">🌧️ CURAH HUJAN & ANGIN</div>'
+          f'<div class="kpi-big">{row_fokus["hujan"]:.1f} mm</div>'
+          f'<div class="kpi-delta">Angin {row_fokus["angin"]:.1f} km/h</div>'
+          "</div>",
+          unsafe_allow_html=True,
+      )
+
+    # Grafik 1: Stepped Trend Suhu & Kelembapan (48 Jam)
+    st.markdown('<div class="bento-card">', unsafe_allow_html=True)
+    metrik_g1 = st.radio(
+        "Grafik Tren Mikroklimat 48 Jam:",
+        ["suhu_c", "kelembapan"],
+        format_func=lambda x: "📈 Tren Suhu Per Jam (°C)"
+        if x == "suhu_c"
+        else "💧 Tren Kelembapan Per Jam (%)",
+        horizontal=True,
+    )
+    df_48 = df_hour_fokus[
+        (df_hour_fokus["waktu"] >= now_wib - pd.Timedelta(hours=24))
+        & (df_hour_fokus["waktu"] <= now_wib + pd.Timedelta(hours=24))
+    ]
+    rata_g1 = df_48[metrik_g1].mean()
+
+    fig_trend = go.Figure()
+    fig_trend.add_trace(
+        go.Scatter(
+            x=df_48["waktu"],
+            y=df_48[metrik_g1],
+            mode="lines",
+            line_shape="hv",
+            line=dict(color="#10B981", width=2.8),
+            fill="tozeroy",
+            fillcolor="rgba(16, 185, 129, 0.14)",
+            hovertemplate=(
+                "<b>%{x|%d %b %H:%M}</b><br>Nilai: %{y:.1f}<extra></extra>"
+            ),
+        )
+    )
+    fig_trend.add_hline(
+        y=rata_g1,
+        line_dash="dot",
+        line_color="#163329",
+        annotation_text=f"Rata-rata: {rata_g1:.1f}",
+    )
+    fig_trend.update_layout(
+        height=240,
+        margin=dict(l=10, r=10, t=15, b=10),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        xaxis=dict(showgrid=False),
+        yaxis=dict(gridcolor="#F1F5F9"),
+        showlegend=False,
+    )
+    st.plotly_chart(fig_trend, width="stretch")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+  # --- KOLOM KANAN: PETA SEBARAN & PRECIPITATION BAR ---
+  with col_right:
+    # Grafik 2: Peta Sebaran Wilayah Terfilter
+    st.markdown('<div class="bento-card">', unsafe_allow_html=True)
     st.markdown(
-        '<div class="weather-section-label weather-highlights-title">'
-        "Ringkasan hari ini</div>",
-        unsafe_allow_html=True,
+        f"**🗺️ Peta Sebaran ({len(df_scope)} Titik Terfilter)**",
     )
-    highlight_row_1 = st.columns(2)
-    with highlight_row_1[0]:
-        st.metric(
-            label="🍃 Kecepatan angin",
-            value=f"{angin_now:.1f} km/h",
-            delta=f"Maks. {angin_max_now:.1f} km/h",
-            delta_color="off",
-        )
-    with highlight_row_1[1]:
-        st.metric(
-            label="💧 Kelembapan",
-            value=f"{lembap_now:.0f}%",
-            delta="Rata-rata area",
-            delta_color="off",
-        )
-
-    highlight_row_2 = st.columns(2)
-    with highlight_row_2[0]:
-        st.metric(
-            label="🌧️ Curah hujan",
-            value=f"{hujan_now:.1f} mm",
-            delta=(
-                f"{kec_hujan} kecamatan terukur hujan"
-                if kec_hujan
-                else "Belum ada hujan terukur"
-            ),
-            delta_color="off",
-        )
-    with highlight_row_2[1]:
-        st.metric(
-            label="📍 Wilayah dipantau",
-            value=f"{len(df_curr_filtered)}",
-            delta="Kecamatan aktif",
-            delta_color="off",
-        )
-
-df_unsoed = df_curr_filtered[
-    df_curr_filtered["kecamatan"] == "Purwokerto Utara"
-]
-if not df_unsoed.empty:
-    suhu_unsoed = df_unsoed.iloc[0]["suhu_sekarang"]
-    df_pembanding = df_curr_filtered[
-        df_curr_filtered["kecamatan"] != "Purwokerto Utara"
-    ]
-    if not df_pembanding.empty:
-        selisih_suhu = (
-            suhu_unsoed - df_pembanding["suhu_sekarang"].mean()
-        )
-        kondisi_suhu = (
-            "lebih hangat"
-            if selisih_suhu >= 0
-            else "lebih sejuk"
-        )
-        insight = (
-            "Purwokerto Utara (Unsoed) saat ini "
-            f"<strong>{suhu_unsoed:.1f} °C</strong>, "
-            f"<strong>{abs(selisih_suhu):.1f} °C {kondisi_suhu}</strong> dibanding "
-            f"rata-rata {len(df_pembanding)} kecamatan pembanding."
-        )
-    else:
-        insight = (
-            "Purwokerto Utara (Unsoed) saat ini "
-            f"<strong>{suhu_unsoed:.1f} °C</strong>. "
-            "Pilih kecamatan lain untuk membandingkan kondisinya."
-        )
-    insight_title = "Fokus Unsoed"
-else:
-    kec_terhangat = df_curr_filtered.loc[
-        df_curr_filtered["suhu_sekarang"].idxmax()
-    ]
-    kec_tersejuk = df_curr_filtered.loc[
-        df_curr_filtered["suhu_sekarang"].idxmin()
-    ]
-    insight = (
-        f"Area terhangat: <strong>{kec_terhangat['kecamatan']} "
-        f"({kec_terhangat['suhu_sekarang']:.1f} °C)</strong> · "
-        f"area tersejuk: <strong>{kec_tersejuk['kecamatan']} "
-        f"({kec_tersejuk['suhu_sekarang']:.1f} °C)</strong>."
-    )
-    insight_title = "Insight area terpilih"
-
-st.markdown(
-    '<div class="insight-card">'
-    '<div class="insight-mark">✦</div>'
-    '<div><div class="insight-title">'
-    f"{insight_title}</div><div class=\"insight-copy\">{insight}</div></div>"
-    "</div>",
-    unsafe_allow_html=True,
-)
-
-st.markdown("---")
-
-# ==========================================
-# 5. PRAKIRAAN HARIAN PER KECAMATAN
-# ==========================================
-st.markdown(
-    '<div class="weather-section-label">Prakiraan wilayah</div>',
-    unsafe_allow_html=True,
-)
-st.subheader("Prakiraan 7 hari")
-
-if df_forecast.empty:
-    st.info("Data prakiraan belum tersedia untuk pilihan wilayah ini.")
-else:
-    df_forecast["tanggal"] = df_forecast["waktu"].dt.normalize()
-    df_harian = (
-        df_forecast.groupby(
-            ["kabupaten", "wilayah", "kecamatan", "tanggal"],
-            as_index=False,
-        )
-        .agg(
-            suhu_min=("suhu_c", "min"),
-            suhu_max=("suhu_c", "max"),
-            hujan_harian=("curah_hujan_mm", "sum"),
-        )
-    )
-
-    df_ringkasan_harian = (
-        df_harian.groupby("tanggal", as_index=False)
-        .agg(
-            suhu_min=("suhu_min", "mean"),
-            suhu_max=("suhu_max", "mean"),
-            hujan_harian=("hujan_harian", "mean"),
-        )
-        .sort_values("tanggal")
-    )
-    hari_indonesia = [
-        "Senin",
-        "Selasa",
-        "Rabu",
-        "Kamis",
-        "Jumat",
-        "Sabtu",
-        "Minggu",
-    ]
-    cards = []
-    for index, baris in df_ringkasan_harian.iterrows():
-        tanggal = pd.Timestamp(baris["tanggal"])
-        hujan = baris["hujan_harian"]
-        ikon = "🌧️" if hujan >= 10 else "🌦️" if hujan >= 1 else "☁️"
-        nama_hari = (
-            "Hari ini"
-            if index == df_ringkasan_harian.index[0]
-            else hari_indonesia[tanggal.dayofweek]
-        )
-        card_class = "forecast-card is-today" if index == 0 else "forecast-card"
-        cards.append(
-            f'<div class="{card_class}">'
-            f'<span class="forecast-day">{nama_hari}</span>'
-            f'<span class="forecast-date">{tanggal.strftime("%d %b")}</span>'
-            f'<span class="forecast-icon">{ikon}</span>'
-            f'<span class="forecast-temperature">'
-            f'{baris["suhu_min"]:.0f}° – {baris["suhu_max"]:.0f}°</span>'
-            f'<span class="forecast-detail">Rata-rata area</span>'
-            f'<span class="forecast-rain">Hujan {hujan:.1f} mm</span>'
-            "</div>"
-        )
-
-    col_forecast, col_rain = st.columns([3.2, 1.15])
-    with col_forecast:
-        st.markdown(
-            f'<div class="forecast-grid">{"".join(cards)}</div>',
-            unsafe_allow_html=True,
-        )
-        st.caption(
-            "Ringkasan suhu dan rata-rata akumulasi hujan harian untuk area "
-            "yang dipilih; hujan ditampilkan dalam mm, bukan probabilitas."
-        )
-
-    with col_rain:
-        fig_rain = px.bar(
-            df_ringkasan_harian.assign(
-                hari=df_ringkasan_harian["tanggal"]
-                .dt.dayofweek.map({
-                    0: "Sen",
-                    1: "Sel",
-                    2: "Rab",
-                    3: "Kam",
-                    4: "Jum",
-                    5: "Sab",
-                    6: "Min",
-                })
-            ),
-            x="hari",
-            y="hujan_harian",
-            text_auto=".1f",
-            labels={"hari": "Hari", "hujan_harian": "Hujan (mm)"},
-        )
-        fig_rain.update_traces(
-            marker_color="#9EDFF7",
-            textfont_color="#F3F4F6",
-            hovertemplate="%{x}<br>Hujan rata-rata: %{y:.1f} mm<extra></extra>",
-        )
-        fig_rain.update_layout(
-            height=205,
-            margin={"r": 8, "t": 12, "l": 8, "b": 8},
-            paper_bgcolor="#191A1F",
-            plot_bgcolor="#191A1F",
-            font={"color": "#E5E7EB", "size": 10},
-            showlegend=False,
-            xaxis={"title": None, "tickfont": {"color": "#A7AAB2"}},
-            yaxis={
-                "title": None,
-                "gridcolor": "#34353B",
-                "zerolinecolor": "#34353B",
-                "tickfont": {"color": "#A7AAB2"},
-            },
-        )
-        st.caption("Estimasi hujan harian · mm")
-        st.plotly_chart(
-            fig_rain,
-            use_container_width=True,
-            config={"displayModeBar": False},
-        )
-
-    def ringkasan_harian(baris):
-        hujan = baris["hujan_harian"]
-        if hujan >= 20:
-            ikon = "🌧️"
-        elif hujan >= 1:
-            ikon = "🌦️"
-        else:
-            ikon = "☁️"
-        return (
-            f"{ikon} {baris['suhu_min']:.0f}–{baris['suhu_max']:.0f} °C"
-            f"\nHujan {hujan:.1f} mm"
-        )
-
-    df_harian["ringkasan"] = df_harian.apply(ringkasan_harian, axis=1)
-    kolom_hari = sorted(df_harian["tanggal"].unique())
-    df_prakiraan = df_harian.pivot(
-        index=["kabupaten", "kecamatan"],
-        columns="tanggal",
-        values="ringkasan",
-    ).reset_index()
-    df_prakiraan.columns.name = None
-
-    if pilihan_kabupaten == "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)":
-        df_prakiraan = df_prakiraan.rename(
-            columns={"kabupaten": "Kabupaten / Kota", "kecamatan": "Kecamatan"}
-        )
-    else:
-        df_prakiraan = df_prakiraan.drop(columns="kabupaten").rename(
-            columns={"kecamatan": "Kecamatan"}
-        )
-
-    nama_hari = {
-        0: "Sen",
-        1: "Sel",
-        2: "Rab",
-        3: "Kam",
-        4: "Jum",
-        5: "Sab",
-        6: "Min",
-    }
-    kolom_tanggal = {
-        tanggal: (
-            f"{nama_hari[pd.Timestamp(tanggal).dayofweek]}, "
-            f"{pd.Timestamp(tanggal).strftime('%d %b')}"
-        )
-        for tanggal in kolom_hari
-    }
-    df_prakiraan = df_prakiraan.rename(columns=kolom_tanggal)
-    with st.expander("Lihat prakiraan per kecamatan", expanded=False):
-        st.dataframe(
-            df_prakiraan,
-            use_container_width=True,
-            hide_index=True,
-            height=min(540, 42 + 35 * len(df_prakiraan)),
-        )
-
-# ==========================================
-# 6. VISUALISASI UTAMA (PETA REAL-TIME & TREN GRAFIK)
-# ==========================================
-st.markdown(
-    '<div class="weather-section-label">Analisis cuaca</div>',
-    unsafe_allow_html=True,
-)
-# ==========================================
-col_kiri, col_kanan = st.columns([1.35, 1], gap="medium")
-
-with col_kiri:
-    st.subheader("🗺️ Peta Cuaca Interaktif")
-    st.caption(
-        "Pilih marker kecamatan untuk melihat detail. Warna menunjukkan suhu, "
-        "sedangkan ukuran marker menunjukkan kelembapan."
-    )
-    map_data_json = df_curr_filtered[[
-        "kabupaten",
-        "wilayah",
-        "kecamatan",
-        "kelurahan_utama",
-        "latitude",
-        "longitude",
-        "suhu_sekarang",
-        "kelembapan_sekarang",
-        "hujan_sekarang",
-        "angin_sekarang",
-    ]].to_json(orient="records", force_ascii=False)
-    map_data_json = (
-        map_data_json.replace("&", "\\u0026")
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-    )
-    map_html = (
-        (ASSET_DIR / "weather_map.html")
-        .read_text(encoding="utf-8")
-        .replace(
-            "/* __WEATHER_MAP_CSS__ */",
-            (ASSET_DIR / "weather_map.css").read_text(encoding="utf-8"),
-        )
-        .replace(
-            "// __WEATHER_POINTS__",
-            f"const weatherPoints = {map_data_json};",
-        )
-        .replace(
-            "// __WEATHER_MAP_JS__",
-            (ASSET_DIR / "weather_map.js").read_text(encoding="utf-8"),
-        )
-    )
-    components.html(map_html, height=550, scrolling=False)
-
-with col_kanan:
-    st.subheader("📈 Tren suhu")
-    st.caption(f"Per jam · {pilihan_jenis}")
-    if len(pilihan_kecamatan) > 8:
-        group_col = (
-            "kabupaten"
-            if pilihan_kabupaten
-            == "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)"
-            else "wilayah"
-        )
-        df_line_plot = (
-            df_hour_filtered.groupby(["waktu", group_col], as_index=False)[
-                "suhu_c"
-            ]
-            .mean()
-            .round(2)
-        )
-        color_col = group_col
-        st.caption(
-            f"ℹ️ Menampilkan rata-rata per **{group_col.title()}** agar grafik"
-            " tetap terbaca rapi."
-        )
-    else:
-        df_line_plot = df_hour_filtered
-        color_col = "kecamatan"
-
-    fig_line = px.line(
-        df_line_plot,
-        x="waktu",
-        y="suhu_c",
-        color=color_col,
-        labels={
-            "waktu": "Waktu (WIB)",
-            "suhu_c": "Suhu (°C)",
-            "kecamatan": "Kecamatan",
-            "wilayah": "Klaster Wilayah",
-            "kabupaten": "Kabupaten / Kota",
+    fig_map = px.scatter_map(
+        df_scope,
+        lat="lat",
+        lon="lon",
+        color="suhu",
+        size="kelembapan",
+        hover_name="kecamatan",
+        hover_data={
+            "kabupaten": True,
+            "suhu": ":.1f",
+            "kelembapan": ":.0f",
+            "hujan": ":.1f",
+            "lat": False,
+            "lon": False,
         },
-        color_discrete_sequence=px.colors.qualitative.Safe,
+        color_continuous_scale=["#10B981", "#F59E0B", "#EF4444"],
+        size_max=18,
+        zoom=8.4 if pilih_kab == "Semua Wilayah (35 Titik)" else 9.6,
+        center={
+            "lat": df_scope["lat"].mean(),
+            "lon": df_scope["lon"].mean(),
+        },
+        map_style="carto-positron",
+        height=275,
     )
-    fig_line.update_layout(
-        margin={"r": 10, "t": 10, "l": 10, "b": 10},
-        height=400,
-        legend=dict(
-            orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1
+    fig_map.update_layout(
+        margin=dict(l=0, r=0, t=8, b=0),
+        coloraxis_colorbar=dict(title="°C", thickness=10),
+    )
+    st.plotly_chart(fig_map, width="stretch")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # Grafik 3: Precipitation Bar Chart dengan Garis Penanda "Now"
+    st.markdown('<div class="bento-card">', unsafe_allow_html=True)
+    df_p24 = df_hour_fokus[
+        (df_hour_fokus["waktu"] >= now_wib - pd.Timedelta(hours=12))
+        & (df_hour_fokus["waktu"] <= now_wib + pd.Timedelta(hours=12))
+    ].copy()
+    st.markdown(
+        f"**🌧️ Intensitas Hujan 24 Jam — Kec. {pilih_kec}** "
+        f"(Total: **{df_p24['hujan_mm'].sum():.1f} mm**)"
+    )
+    df_p24["warna"] = df_p24["waktu"].apply(
+        lambda t: "#163329" if t <= now_wib else "#6EE7B7"
+    )
+    fig_bar = go.Figure()
+    fig_bar.add_trace(
+        go.Bar(
+            x=df_p24["waktu"],
+            y=df_p24["hujan_mm"],
+            marker_color=df_p24["warna"],
+            hovertemplate="<b>%{x|%H:%M WIB}</b><br>%{y:.1f} mm<extra></extra>",
+        )
+    )
+    fig_bar.add_vline(
+        x=now_wib.timestamp() * 1000,
+        line_dash="dash",
+        line_color="#EF4444",
+        annotation_text="Now",
+        annotation_font_color="#EF4444",
+    )
+    fig_bar.update_layout(
+        height=210,
+        margin=dict(l=5, r=5, t=20, b=5),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        xaxis=dict(showgrid=False, tickformat="%H:%M"),
+        yaxis=dict(
+            gridcolor="#F1F5F9",
+            range=[0, max(4, df_p24["hujan_mm"].max() + 1)],
         ),
-        paper_bgcolor="#191A1F",
-        plot_bgcolor="#191A1F",
-        font={"color": "#E5E7EB"},
-        xaxis={"gridcolor": "#34353B", "zerolinecolor": "#34353B"},
-        yaxis={"gridcolor": "#34353B", "zerolinecolor": "#34353B"},
+        bargap=0.35,
+        showlegend=False,
     )
-    st.plotly_chart(fig_line, use_container_width=True)
+    st.plotly_chart(fig_bar, width="stretch")
+    st.markdown("</div>", unsafe_allow_html=True)
 
-# Grafik Batang: Perbandingan Suhu Saat Ini per Kecamatan
-st.subheader("🌡️ Perbandingan Suhu Aktual Saat Ini di Setiap Kecamatan (°C)")
-df_curr_sorted = df_curr_filtered.sort_values(
-    by="suhu_sekarang", ascending=False
-)
-bar_color_col = (
-    "kabupaten"
-    if pilihan_kabupaten == "Semua Kabupaten (Banyumas, Cilacap, Tegal, dll.)"
-    else "wilayah"
-)
-fig_bar = px.bar(
-    df_curr_sorted,
-    x="kecamatan",
-    y="suhu_sekarang",
-    color=bar_color_col,
-    text_auto=".1f",
-    labels={
-        "kecamatan": "Kecamatan",
-        "suhu_sekarang": "Suhu Saat Ini (°C)",
-        "wilayah": "Klaster Wilayah",
-        "kabupaten": "Kabupaten / Kota",
-    },
-    color_discrete_sequence=px.colors.qualitative.Prism,
-)
-fig_bar.update_layout(
-    margin={"r": 10, "t": 10, "l": 10, "b": 10},
-    height=360,
-    xaxis_tickangle=-35,
-    paper_bgcolor="#191A1F",
-    plot_bgcolor="#191A1F",
-    font={"color": "#E5E7EB"},
-    xaxis={"gridcolor": "#34353B", "zerolinecolor": "#34353B"},
-    yaxis={"gridcolor": "#34353B", "zerolinecolor": "#34353B"},
-)
-st.plotly_chart(fig_bar, use_container_width=True)
+# ==============================================================================
+# HALAMAN 2: SELEKSI & ANALISIS PERBANDINGAN WILAYAH
+# ==============================================================================
+elif halaman_aktif == "🎯 Seleksi & Analisis Wilayah":
+  st.markdown('<div class="bento-card">', unsafe_allow_html=True)
+  st.markdown("#### 🎯 Perbandingan Multi-Kecamatan (Interactive Selection)")
+  st.caption(
+      "Pilih beberapa kecamatan sekaligus untuk membandingkan perbedaan suhu"
+      " dan kelembapan antara dataran tinggi (Baturraden) dengan pusat kota"
+      " (Purwokerto Utara / Unsoed)."
+  )
 
-st.markdown("---")
+  semua_kec = sorted(df_curr["kecamatan"].unique().tolist())
+  default_banding = [
+      k
+      for k in [
+          "Purwokerto Utara",
+          "Baturraden",
+          "Sokaraja",
+          "Ajibarang",
+          "Cilacap Kota",
+      ]
+      if k in semua_kec
+  ]
+  kec_pilihan_multi = st.multiselect(
+      "Pilih Kecamatan untuk Dibandingkan:",
+      semua_kec,
+      default=default_banding,
+  )
 
-# ==========================================
-# 7. REKAP LENGKAP PER KECAMATAN & PER KABUPATEN
-# ==========================================
-st.subheader("📊 Rekap Data Cuaca Lengkap (Tingkat Kecamatan & Kabupaten)")
-tab_kec, tab_kab, tab_jam = st.tabs([
-    f"📍 Data per Kecamatan ({len(df_curr_filtered)} Wilayah)",
-    "🏛️ Rekap Tingkat Kabupaten / Kota",
-    "🕒 Data Mentah Per Jam (14 Hari)",
-])
+  if kec_pilihan_multi:
+    df_multi_curr = df_curr[
+        df_curr["kecamatan"].isin(kec_pilihan_multi)
+    ].sort_values("suhu", ascending=True)
 
-with tab_kec:
-    df_stat_jam = (
-        df_hour_filtered.groupby("kecamatan", as_index=False)
-        .agg(
-            suhu_rata_periode=("suhu_c", "mean"),
-            suhu_max_periode=("suhu_c", "max"),
-            total_hujan_mm=("curah_hujan_mm", "sum"),
-        )
-        .round(1)
-    )
-    df_rekap_kec = pd.merge(
-        df_curr_filtered[[
-            "kabupaten",
-            "wilayah",
-            "kecamatan",
-            "kelurahan_utama",
-            "suhu_sekarang",
-            "kelembapan_sekarang",
-            "hujan_sekarang",
-            "angin_sekarang",
-        ]],
-        df_stat_jam,
-        on="kecamatan",
-    )
-    df_rekap_kec.columns = [
-        "Kabupaten / Kota",
-        "Klaster Wilayah",
-        "Kecamatan",
-        "Cakupan Kelurahan / Area",
-        "Suhu Sekarang (°C)",
-        "Kelembapan (%)",
-        "Hujan Sekarang (mm)",
-        "Angin (km/h)",
-        "Rata-rata Suhu (°C)",
-        "Suhu Tertinggi (°C)",
-        "Akumulasi Hujan (mm)",
-    ]
-    with st.expander("Lihat tabel data per kecamatan", expanded=False):
-        st.dataframe(
-            df_rekap_kec, use_container_width=True, hide_index=True, height=420
-        )
+    c_left, c_right = st.columns([1.1, 1.3], gap="medium")
+    with c_left:
+      fig_rank = px.bar(
+          df_multi_curr,
+          x="suhu",
+          y="kecamatan",
+          orientation="h",
+          color="suhu",
+          text="suhu",
+          color_continuous_scale=["#10B981", "#F59E0B", "#EF4444"],
+          labels={"suhu": "Suhu Aktual (°C)", "kecamatan": ""},
+          height=340,
+      )
+      fig_rank.update_traces(
+          texttemplate="%{text:.1f}°C", textposition="outside"
+      )
+      fig_rank.update_layout(
+          paper_bgcolor="rgba(0,0,0,0)",
+          plot_bgcolor="rgba(0,0,0,0)",
+          coloraxis_showscale=False,
+          xaxis=dict(range=[0, 38], gridcolor="#F1F5F9"),
+          margin=dict(l=10, r=25, t=10, b=10),
+      )
+      st.plotly_chart(fig_rank, width="stretch")
 
-with tab_kab:
-    df_rekap_kab = (
-        df_current.groupby(["kabupaten"], as_index=False)
-        .agg(
-            jumlah_titik_kecamatan=("kecamatan", "count"),
-            suhu_rata_sekarang=("suhu_sekarang", "mean"),
-            suhu_min_sekarang=("suhu_sekarang", "min"),
-            suhu_max_sekarang=("suhu_sekarang", "max"),
-            kelembapan_rata=("kelembapan_sekarang", "mean"),
-            hujan_rata_sekarang=("hujan_sekarang", "mean"),
-            angin_rata_sekarang=("angin_sekarang", "mean"),
-        )
-        .round(1)
-    )
-    df_rekap_kab.columns = [
-        "Kabupaten / Kota",
-        "Jumlah Kecamatan Terdata",
-        "Rata-rata Suhu Sekarang (°C)",
-        "Suhu Terendah (°C)",
-        "Suhu Tertinggi (°C)",
-        "Rata-rata Kelembapan (%)",
-        "Rata-rata Hujan Sekarang (mm)",
-        "Rata-rata Angin (km/h)",
-    ]
-    with st.expander("Lihat tabel rekap kabupaten / kota", expanded=False):
-        st.dataframe(df_rekap_kab, use_container_width=True, hide_index=True)
+    with c_right:
+      df_multi_hour = df_hour[
+          (df_hour["kecamatan"].isin(kec_pilihan_multi))
+          & (df_hour["waktu"] >= now_wib - pd.Timedelta(hours=24))
+          & (df_hour["waktu"] <= now_wib + pd.Timedelta(hours=24))
+      ]
+      fig_comp_line = px.line(
+          df_multi_hour,
+          x="waktu",
+          y="suhu_c",
+          color="kecamatan",
+          labels={"waktu": "Waktu (WIB)", "suhu_c": "Suhu (°C)"},
+          height=340,
+      )
+      fig_comp_line.update_layout(
+          paper_bgcolor="rgba(0,0,0,0)",
+          plot_bgcolor="rgba(0,0,0,0)",
+          xaxis=dict(showgrid=False),
+          yaxis=dict(gridcolor="#F1F5F9"),
+          legend=dict(orientation="h", y=1.15),
+          margin=dict(l=10, r=10, t=20, b=10),
+      )
+      st.plotly_chart(fig_comp_line, width="stretch")
+  else:
+    st.warning("Silakan pilih minimal 1 kecamatan di kotak seleksi di atas.")
+  st.markdown("</div>", unsafe_allow_html=True)
 
-with tab_jam:
-    with st.expander("Lihat data mentah per jam", expanded=False):
-        st.dataframe(df_hour_filtered, use_container_width=True, height=320)
-    csv_download = df_hour_filtered.to_csv(index=False).encode("utf-8")
+# ==============================================================================
+# HALAMAN 3: KATALOG STASIUN & DATA (GAYA KARTU CATALOG VIDEO MENIT 00:05)
+# ==============================================================================
+elif halaman_aktif == "🗂️ Katalog Stasiun & Data":
+  st.markdown(
+      f"#### 🗂️ Katalog Titik Pantau Cuaca ({len(df_scope)} Wilayah Aktif)"
+  )
+  st.caption(
+      "Tampilan kartu ringkas setiap kecamatan berdasarkan filter yang dipilih."
+  )
+
+  # Grid 3 kolom kartu katalog
+  cols_grid = st.columns(3, gap="medium")
+  for idx, (_, r) in enumerate(df_scope.iterrows()):
+    with cols_grid[idx % 3]:
+      st.markdown(
+          '<div class="station-card">'
+          '<div style="display:flex; justify-content:space-between;'
+          ' align-items:center;">'
+          f'<span class="station-tag">{r["klaster"]}</span>'
+          f'<span style="font-size:1.4rem;">{r["ikon"]}</span>'
+          "</div>"
+          '<div style="font-size:1.05rem; font-weight:700; color:#0F172A;'
+          f' margin-top:8px;">Kec. {r["kecamatan"]}</div>'
+          '<div style="font-size:0.78rem; color:#64748B;'
+          f' margin-bottom:10px;">{r["kelurahan"]}</div>'
+          '<div style="display:flex; justify-content:space-between;'
+          ' border-top:1px solid #F1F5F9; padding-top:8px;'
+          ' font-size:0.84rem;">'
+          f'<span>🌡️ <b>{r["suhu"]:.1f}°C</b></span>'
+          f'<span>💧 <b>{r["kelembapan"]:.0f}%</b></span>'
+          f'<span>🌧️ <b>{r["hujan"]:.1f} mm</b></span>'
+          "</div>"
+          "</div>",
+          unsafe_allow_html=True,
+      )
+
+  with st.expander("📥 Lihat Tabel Lengkap & Unduh CSV"):
+    st.dataframe(df_scope, width="stretch", hide_index=True)
+    csv_out = df_scope.to_csv(index=False).encode("utf-8")
     st.download_button(
-        label="⬇️ Unduh Dataset Live Terfilter (CSV)",
-        data=csv_download,
-        file_name="cuaca_banyumas_purwokerto_sekitarnya.csv",
+        label="⬇️ Unduh Dataset Terfilter (.CSV)",
+        data=csv_out,
+        file_name="data_cuaca_banyumas_geoaether.csv",
         mime="text/csv",
     )

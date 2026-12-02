@@ -1,5 +1,5 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -11,17 +11,17 @@
 body {
   margin: 0;
   background: transparent;
-  color: #f3f4f6;
+  color: #17212b;
 }
 
 .map-shell {
   position: relative;
   height: 530px;
   overflow: hidden;
-  border: 1px solid #2b2c33;
+  border: 1px solid #dfe8ec;
   border-radius: 17px;
-  background: #17181d;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+  background: #edf5f8;
+  box-shadow: 0 12px 30px rgba(69, 112, 133, 0.12);
 }
 
 #weather-map {
@@ -31,8 +31,7 @@ body {
 }
 
 .leaflet-tile-pane {
-  filter: brightness(0.72) invert(1) contrast(0.9) hue-rotate(180deg)
-    saturate(0.45);
+  filter: saturate(0.72) brightness(1.04) contrast(0.88);
 }
 
 .map-legend {
@@ -42,23 +41,23 @@ body {
   left: 58px;
   width: 188px;
   padding: 14px;
-  border: 1px solid #383941;
+  border: 1px solid #dbe6ea;
   border-radius: 13px;
-  background: rgba(25, 26, 31, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(8px);
 }
 
 .legend-title {
   margin: 0 0 3px;
-  color: #f3f4f6;
+  color: #17212b;
   font-size: 13px;
   font-weight: 750;
 }
 
 .legend-caption {
   margin: 0 0 10px;
-  color: #a4a7b0;
+  color: #7b8992;
   font-size: 11px;
 }
 
@@ -78,7 +77,7 @@ body {
   display: flex;
   justify-content: space-between;
   margin-top: 5px;
-  color: #c4c6cc;
+  color: #667680;
   font-size: 10px;
   font-weight: 650;
 }
@@ -86,7 +85,7 @@ body {
 .legend-divider {
   height: 1px;
   margin: 11px 0;
-  background: #393a41;
+  background: #e5ebee;
 }
 
 .legend-note {
@@ -94,7 +93,7 @@ body {
   align-items: center;
   gap: 8px;
   margin-top: 7px;
-  color: #c4c6cc;
+  color: #667680;
   font-size: 11px;
   line-height: 1.35;
 }
@@ -133,53 +132,53 @@ body {
 
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: #1c1d22;
-  color: #f3f4f6;
+  background: #ffffff;
+  color: #17212b;
 }
 
 .leaflet-popup-content-wrapper {
-  border: 1px solid #393a41;
+  border: 1px solid #dfe8ec;
   border-radius: 12px;
 }
 
 .weather-popup {
   min-width: 190px;
-  color: #f3f4f6;
+  color: #17212b;
   font-family: inherit;
 }
 
 .weather-popup h3 {
   margin: 0 0 3px;
-  color: #f7f8fa;
+  color: #17212b;
   font-size: 15px;
 }
 
 .weather-popup .popup-area {
   margin-bottom: 10px;
-  color: #a4a7b0;
+  color: #7b8992;
   font-size: 11px;
 }
 
 .weather-popup .popup-temperature {
   margin-bottom: 8px;
-  color: #9edff7;
+  color: #4f96ae;
   font-size: 24px;
   font-weight: 750;
 }
 
 .weather-popup .popup-detail {
   padding-top: 5px;
-  border-top: 1px solid #393a41;
-  color: #d1d3d8;
+  border-top: 1px solid #e5ebee;
+  color: #536773;
   font-size: 12px;
   line-height: 1.55;
 }
 
 .leaflet-control-zoom a,
 .leaflet-bar a {
-  border-color: #3a3b42 !important;
-  background: #1a1b20 !important;
-  color: #f3f4f6 !important;
+  border-color: #dfe8ec !important;
+  background: #ffffff !important;
+  color: #17212b !important;
 }
 
 .leaflet-control-zoom a:hover,

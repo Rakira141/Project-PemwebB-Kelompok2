@@ -63,7 +63,13 @@ biasanya `http://localhost:8501`.
 
 ## Deploy ke Streamlit Community Cloud
 
-
+1. Unggah folder proyek ke repository GitHub.
+2. Pastikan `app.py`, `requirements.txt`, file CSS/HTML/JavaScript, dan folder
+   `.streamlit` ikut masuk ke repository.
+3. Di [Streamlit Community Cloud](https://share.streamlit.io/), buat aplikasi
+   baru dari repository tersebut.
+4. Pilih branch yang akan digunakan dan set **Main file path** ke `app.py`.
+5. Deploy, lalu uji tautan publik: filter, peta, grafik, dan unduhan CSV.
 
 Dashboard utama mengambil data langsung dari API, sehingga tidak memerlukan
 dataset CSV lokal untuk dijalankan. `fetch_data.py` adalah skrip opsional untuk

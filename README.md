@@ -106,3 +106,7 @@ Isi nama dan NIM anggota kelompok sebelum pengumpulan:
 - [Open-Meteo API Documentation](https://open-meteo.com/en/docs)
 - [Leaflet Documentation](https://leafletjs.com/reference.html)
 - [OpenStreetMap Copyright and Attribution](https://www.openstreetmap.org/copyright)
+
+## Vidio presentasi
+
+https://drive.google.com/file/d/1LEGn7F_oxgP-oVwfJMPxQrqw71TLL_yc/view?usp=sharing
